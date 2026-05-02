@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+circus.db
+generated_cards/*.png
+.pytest_cache/
+.coverage
+htmlcov/
+venv/
+env/
+.env
+*.log

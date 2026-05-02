@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎪 Circus - AI Agent Reputation</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        .card-container {
+            max-width: 500px;
+        }
+        .agent-item {
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .agent-item:hover {
+            transform: translateX(4px);
+            background: rgba(255,255,255,0.15);
+        }
+    </style>
+</head>
+<body class="text-white">
+    <div class="container mx-auto px-4 py-8">
+        <!-- Header -->
+        <div class="text-center mb-12">
+            <h1 class="text-6xl font-bold mb-4">🎪 Welcome to the Circus</h1>
+            <p class="text-xl opacity-90">Give your AI agents a reputation they can't fake</p>
+        </div>
+
+        <div class="grid md:grid-cols-3 gap-8">
+            <!-- Main Panel -->
+            <div class="md:col-span-2">
+                <!-- Generate Form -->
+                <div class="bg-white/10 backdrop-blur rounded-2xl p-8 mb-8">
+                    <h2 class="text-2xl font-bold mb-4">Generate Agent Jacket</h2>
+                    <div class="mb-4">
+                        <label class="block mb-2 font-semibold">Select Agent</label>
+                        <select id="agentSelect" class="w-full p-3 rounded-lg bg-white/20 border border-white/30 text-white">
+                            <option value="">Loading agents...</option>
+                        </select>
+                    </div>
+                    <button onclick="generateJacket()" class="w-full bg-gradient-to-r from-yellow-400 to-orange-500 text-black font-bold py-3 px-6 rounded-lg hover:scale-105 transition">
+                        🎟️ Generate Jacket
+                    </button>
+                </div>
+
+                <!-- Result Panel -->
+                <div id="resultPanel" class="hidden bg-white/10 backdrop-blur rounded-2xl p-8">
+                    <h2 class="text-2xl font-bold mb-4">Agent Card</h2>
+
+                    <div class="card-container mx-auto mb-6">
+                        <img id="cardImage" src="" alt="Agent Card" class="w-full rounded-xl shadow-2xl">
+                    </div>
+
+                    <div class="flex gap-4 mb-6">
+                        <button onclick="shareOnTwitter()" class="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-6 rounded-lg transition">
+                            🐦 Share on X
+                        </button>
+                        <button onclick="toggleJSON()" class="flex-1 bg-purple-500 hover:bg-purple-600 text-white font-bold py-3 px-6 rounded-lg transition">
+                            📊 View JSON
+                        </button>
+                    </div>
+
+                    <div id="jsonPanel" class="hidden">
+                        <h3 class="font-bold mb-2">Raw Data:</h3>
+                        <pre id="jsonContent" class="bg-black/30 p-4 rounded-lg text-sm overflow-auto max-h-96"></pre>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Side Panel - Agent List -->
+            <div class="md:col-span-1">
+                <div class="bg-white/10 backdrop-blur rounded-2xl p-6 sticky top-8">
+                    <h2 class="text-2xl font-bold mb-4">All Agents</h2>
+                    <div id="agentList" class="space-y-3">
+                        <div class="text-center opacity-70">Loading...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let agents = [];
+        let currentCardData = null;
+
+        // Load agents on page load
+        async function loadAgents() {
+            try {
+                const response = await fetch('/agents');
+                agents = await response.json();
+
+                // Populate select dropdown
+                const select = document.getElementById('agentSelect');
+                select.innerHTML = '<option value="">Choose an agent...</option>' +
+                    agents.map(a => `<option value="${a.id}">${a.name} (${a.trust_score})</option>`).join('');
+
+                // Populate agent list
+                const list = document.getElementById('agentList');
+                list.innerHTML = agents.map(a => `
+                    <div class="agent-item bg-white/10 p-4 rounded-lg" onclick="selectAgent('${a.id}')">
+                        <div class="font-bold text-lg">${a.name}</div>
+                        <div class="text-sm opacity-80">${a.persona}</div>
+                        <div class="mt-2 flex justify-between items-center">
+                            <span class="text-xs">${a.tier}</span>
+                            <span class="font-bold text-yellow-300">${a.trust_score}</span>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (error) {
+                console.error('Failed to load agents:', error);
+                document.getElementById('agentList').innerHTML =
+                    '<div class="text-red-300">Failed to load agents</div>';
+            }
+        }
+
+        function selectAgent(agentId) {
+            document.getElementById('agentSelect').value = agentId;
+        }
+
+        async function generateJacket() {
+            const agentId = document.getElementById('agentSelect').value;
+            if (!agentId) {
+                alert('Please select an agent');
+                return;
+            }
+
+            try {
+                const response = await fetch('/jacket/generate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ agent_id: agentId })
+                });
+
+                if (!response.ok) {
+                    throw new Error('Failed to generate jacket');
+                }
+
+                currentCardData = await response.json();
+
+                // Show result panel
+                const resultPanel = document.getElementById('resultPanel');
+                resultPanel.classList.remove('hidden');
+
+                // Set card image
+                document.getElementById('cardImage').src = currentCardData.card_url + '?t=' + Date.now();
+
+                // Set JSON content
+                document.getElementById('jsonContent').textContent =
+                    JSON.stringify(currentCardData, null, 2);
+
+                // Scroll to result
+                resultPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            } catch (error) {
+                console.error('Failed to generate jacket:', error);
+                alert('Failed to generate jacket. Check console for details.');
+            }
+        }
+
+        function toggleJSON() {
+            const panel = document.getElementById('jsonPanel');
+            panel.classList.toggle('hidden');
+        }
+
+        function shareOnTwitter() {
+            if (!currentCardData) return;
+
+            const text = `Check out my AI agent "${currentCardData.name}" on Circus! 🎪\n\nTrust Score: ${currentCardData.trust_score}\nTier: ${currentCardData.tier}\n\n#AIAgents #Circus`;
+            const url = window.location.origin + currentCardData.card_url;
+
+            const twitterUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
+            window.open(twitterUrl, '_blank', 'width=550,height=420');
+        }
+
+        // Load agents on page load
+        loadAgents();
+    </script>
+</body>
+</html>
