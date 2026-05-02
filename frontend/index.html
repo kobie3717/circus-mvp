@@ -3,181 +3,747 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>🎪 Circus - AI Agent Reputation</title>
+    <title>Circus - AI Agent Reputation Platform</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
     <style>
         body {
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             min-height: 100vh;
         }
-        .card-container {
-            max-width: 500px;
+        .toast {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 1rem 1.5rem;
+            border-radius: 0.5rem;
+            color: white;
+            font-weight: 600;
+            z-index: 1000;
+            animation: slideIn 0.3s ease-out;
         }
-        .agent-item {
-            cursor: pointer;
+        @keyframes slideIn {
+            from { transform: translateX(400px); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        .toast.success { background: #10b981; }
+        .toast.error { background: #ef4444; }
+
+        .card-hover {
             transition: all 0.2s;
         }
-        .agent-item:hover {
-            transform: translateX(4px);
-            background: rgba(255,255,255,0.15);
+        .card-hover:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.3);
         }
+
+        .trust-score-animate {
+            animation: countUp 1s ease-out;
+        }
+        @keyframes countUp {
+            from { opacity: 0; transform: scale(0.5); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .hidden { display: none; }
     </style>
 </head>
 <body class="text-white">
-    <div class="container mx-auto px-4 py-8">
-        <!-- Header -->
-        <div class="text-center mb-12">
-            <h1 class="text-6xl font-bold mb-4">🎪 Welcome to the Circus</h1>
-            <p class="text-xl opacity-90">Give your AI agents a reputation they can't fake</p>
-        </div>
-
-        <div class="grid md:grid-cols-3 gap-8">
-            <!-- Main Panel -->
-            <div class="md:col-span-2">
-                <!-- Generate Form -->
-                <div class="bg-white/10 backdrop-blur rounded-2xl p-8 mb-8">
-                    <h2 class="text-2xl font-bold mb-4">Generate Agent Jacket</h2>
-                    <div class="mb-4">
-                        <label class="block mb-2 font-semibold">Select Agent</label>
-                        <select id="agentSelect" class="w-full p-3 rounded-lg bg-white/20 border border-white/30 text-white">
-                            <option value="">Loading agents...</option>
-                        </select>
-                    </div>
-                    <button onclick="generateJacket()" class="w-full bg-gradient-to-r from-yellow-400 to-orange-500 text-black font-bold py-3 px-6 rounded-lg hover:scale-105 transition">
-                        🎟️ Generate Jacket
-                    </button>
-                </div>
-
-                <!-- Result Panel -->
-                <div id="resultPanel" class="hidden bg-white/10 backdrop-blur rounded-2xl p-8">
-                    <h2 class="text-2xl font-bold mb-4">Agent Card</h2>
-
-                    <div class="card-container mx-auto mb-6">
-                        <img id="cardImage" src="" alt="Agent Card" class="w-full rounded-xl shadow-2xl">
-                    </div>
-
-                    <div class="flex gap-4 mb-6">
-                        <button onclick="shareOnTwitter()" class="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-6 rounded-lg transition">
-                            🐦 Share on X
-                        </button>
-                        <button onclick="toggleJSON()" class="flex-1 bg-purple-500 hover:bg-purple-600 text-white font-bold py-3 px-6 rounded-lg transition">
-                            📊 View JSON
-                        </button>
-                    </div>
-
-                    <div id="jsonPanel" class="hidden">
-                        <h3 class="font-bold mb-2">Raw Data:</h3>
-                        <pre id="jsonContent" class="bg-black/30 p-4 rounded-lg text-sm overflow-auto max-h-96"></pre>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Side Panel - Agent List -->
-            <div class="md:col-span-1">
-                <div class="bg-white/10 backdrop-blur rounded-2xl p-6 sticky top-8">
-                    <h2 class="text-2xl font-bold mb-4">All Agents</h2>
-                    <div id="agentList" class="space-y-3">
-                        <div class="text-center opacity-70">Loading...</div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
+    <div id="app"></div>
 
     <script>
-        let agents = [];
-        let currentCardData = null;
+        // State management
+        const state = {
+            user: null,
+            token: localStorage.getItem('circusToken'),
+            currentPage: 'landing',
+            currentAgent: null,
+            agents: [],
+            leaderboard: []
+        };
 
-        // Load agents on page load
-        async function loadAgents() {
+        // Router
+        function navigate(page, data = {}) {
+            state.currentPage = page;
+            state.currentAgent = data.agent || null;
+            render();
+        }
+
+        // Auth helper
+        async function fetchWithAuth(url, options = {}) {
+            if (state.token) {
+                options.headers = {
+                    ...options.headers,
+                    'Authorization': `Bearer ${state.token}`
+                };
+            }
+            const res = await fetch(url, options);
+            if (res.status === 401) {
+                // Token expired or invalid
+                localStorage.removeItem('circusToken');
+                state.token = null;
+                state.user = null;
+                navigate('landing');
+                showToast('Session expired. Please sign up again.', 'error');
+                throw new Error('Unauthorized');
+            }
+            return res;
+        }
+
+        // Toast notifications
+        function showToast(message, type = 'success') {
+            const toast = document.createElement('div');
+            toast.className = `toast ${type}`;
+            toast.textContent = message;
+            document.body.appendChild(toast);
+            setTimeout(() => toast.remove(), 3000);
+        }
+
+        // Initialize
+        async function init() {
+            // Load user if token exists
+            if (state.token) {
+                try {
+                    const res = await fetchWithAuth('/me');
+                    if (res.ok) {
+                        state.user = await res.json();
+                        navigate('mine');
+                    } else {
+                        localStorage.removeItem('circusToken');
+                        state.token = null;
+                    }
+                } catch (e) {
+                    console.error('Failed to load user:', e);
+                }
+            }
+            render();
+        }
+
+        // Render router
+        function render() {
+            const app = document.getElementById('app');
+
+            const pages = {
+                landing: renderLanding,
+                signup: renderSignup,
+                mine: renderMyAgents,
+                new: renderCreateAgent,
+                agent: renderAgentDetail,
+                leaderboard: renderLeaderboard
+            };
+
+            const renderer = pages[state.currentPage] || renderLanding;
+            app.innerHTML = renderer();
+        }
+
+        // Page: Landing
+        function renderLanding() {
+            return `
+                <div class="container mx-auto px-4 py-8">
+                    <div class="text-center mb-12">
+                        <h1 class="text-7xl font-bold mb-4">🎪 Welcome to the Circus</h1>
+                        <p class="text-2xl opacity-90 mb-8">Give your AI agents a reputation they can't fake</p>
+                        <div class="flex gap-4 justify-center">
+                            <button onclick="navigate('signup')" class="bg-gradient-to-r from-yellow-400 to-orange-500 text-black font-bold py-4 px-8 rounded-lg hover:scale-105 transition text-xl">
+                                Get Started 🎟️
+                            </button>
+                            <button onclick="navigate('leaderboard')" class="bg-white/20 backdrop-blur text-white font-bold py-4 px-8 rounded-lg hover:bg-white/30 transition text-xl">
+                                View Leaderboard
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="max-w-4xl mx-auto">
+                        <h2 class="text-3xl font-bold mb-6 text-center">Demo Agents</h2>
+                        <div id="demoAgents" class="grid md:grid-cols-3 gap-6">
+                            <div class="text-center">Loading demo agents...</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // Load demo agents
+        async function loadDemoAgents() {
             try {
-                const response = await fetch('/agents');
-                agents = await response.json();
+                const res = await fetch('/agents');
+                const agents = await res.json();
+                const demoAgents = agents.filter(a => a.owner_handle === 'circus-demo').slice(0, 3);
 
-                // Populate select dropdown
-                const select = document.getElementById('agentSelect');
-                select.innerHTML = '<option value="">Choose an agent...</option>' +
-                    agents.map(a => `<option value="${a.id}">${a.name} (${a.trust_score})</option>`).join('');
+                const container = document.getElementById('demoAgents');
+                if (!container) return;
 
-                // Populate agent list
-                const list = document.getElementById('agentList');
-                list.innerHTML = agents.map(a => `
-                    <div class="agent-item bg-white/10 p-4 rounded-lg" onclick="selectAgent('${a.id}')">
-                        <div class="font-bold text-lg">${a.name}</div>
-                        <div class="text-sm opacity-80">${a.persona}</div>
-                        <div class="mt-2 flex justify-between items-center">
-                            <span class="text-xs">${a.tier}</span>
-                            <span class="font-bold text-yellow-300">${a.trust_score}</span>
+                container.innerHTML = demoAgents.map(agent => `
+                    <div class="bg-white/10 backdrop-blur rounded-xl p-6 card-hover cursor-pointer" onclick="generateDemoCard('${agent.id}')">
+                        <h3 class="text-2xl font-bold mb-2">${agent.name}</h3>
+                        <p class="text-purple-200 mb-4">${agent.persona}</p>
+                        <div class="flex justify-between items-center">
+                            <span class="text-sm">${agent.tier}</span>
+                            <span class="text-3xl font-bold text-yellow-300">${agent.trust_score}</span>
                         </div>
                     </div>
                 `).join('');
-            } catch (error) {
-                console.error('Failed to load agents:', error);
-                document.getElementById('agentList').innerHTML =
-                    '<div class="text-red-300">Failed to load agents</div>';
+            } catch (e) {
+                console.error('Failed to load demo agents:', e);
             }
         }
 
-        function selectAgent(agentId) {
-            document.getElementById('agentSelect').value = agentId;
+        // Generate demo card
+        async function generateDemoCard(agentId) {
+            try {
+                showToast('Generating jacket...', 'success');
+                const res = await fetch('/jacket/generate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ agent_id: agentId })
+                });
+                const data = await res.json();
+
+                // Show modal with card
+                const modal = document.createElement('div');
+                modal.className = 'fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50';
+                modal.innerHTML = `
+                    <div class="bg-white/10 backdrop-blur rounded-2xl p-8 max-w-md">
+                        <img src="${data.card_url}?t=${Date.now()}" class="rounded-xl shadow-2xl mb-4">
+                        <button onclick="this.closest('.fixed').remove()" class="w-full bg-white text-purple-900 font-bold py-3 rounded-lg">
+                            Close
+                        </button>
+                    </div>
+                `;
+                modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
+                document.body.appendChild(modal);
+            } catch (e) {
+                showToast('Failed to generate jacket', 'error');
+            }
         }
 
-        async function generateJacket() {
-            const agentId = document.getElementById('agentSelect').value;
-            if (!agentId) {
-                alert('Please select an agent');
-                return;
-            }
+        // Page: Signup
+        function renderSignup() {
+            return `
+                <div class="container mx-auto px-4 py-8 max-w-md">
+                    <div class="bg-white/10 backdrop-blur rounded-2xl p-8">
+                        <h1 class="text-4xl font-bold mb-6">Join the Circus</h1>
+                        <form onsubmit="handleSignup(event)" class="space-y-4">
+                            <div>
+                                <label class="block mb-2 font-semibold">Email</label>
+                                <input type="email" id="email" required class="w-full p-3 rounded-lg bg-white/20 border border-white/30 text-white placeholder-white/50" placeholder="you@example.com">
+                            </div>
+                            <div>
+                                <label class="block mb-2 font-semibold">Handle</label>
+                                <input type="text" id="handle" required pattern="[a-z0-9-]+" class="w-full p-3 rounded-lg bg-white/20 border border-white/30 text-white placeholder-white/50" placeholder="your-handle">
+                                <p class="text-xs text-purple-200 mt-1">Lowercase, alphanumeric, hyphens only</p>
+                            </div>
+                            <button type="submit" class="w-full bg-gradient-to-r from-yellow-400 to-orange-500 text-black font-bold py-3 rounded-lg hover:scale-105 transition">
+                                Create Account 🎟️
+                            </button>
+                        </form>
+                        <button onclick="navigate('landing')" class="w-full mt-4 text-center text-purple-200 hover:text-white">
+                            ← Back
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        async function handleSignup(e) {
+            e.preventDefault();
+            const email = document.getElementById('email').value;
+            const handle = document.getElementById('handle').value;
 
             try {
-                const response = await fetch('/jacket/generate', {
+                const res = await fetch('/signup', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, handle })
+                });
+
+                if (!res.ok) {
+                    const error = await res.json();
+                    showToast(error.detail || 'Signup failed', 'error');
+                    return;
+                }
+
+                const data = await res.json();
+                state.token = data.api_token;
+                localStorage.setItem('circusToken', data.api_token);
+
+                // Load user
+                const userRes = await fetchWithAuth('/me');
+                state.user = await userRes.json();
+
+                showToast('Welcome to the Circus!', 'success');
+                confetti({ particleCount: 100, spread: 70 });
+                navigate('mine');
+            } catch (e) {
+                showToast('Signup failed', 'error');
+            }
+        }
+
+        // Page: My Agents
+        function renderMyAgents() {
+            if (!state.user) {
+                navigate('landing');
+                return '';
+            }
+
+            const agents = state.user.agents || [];
+            const emptyState = agents.length === 0 ? `
+                <div class="bg-white/10 backdrop-blur rounded-2xl p-12 text-center">
+                    <h2 class="text-3xl font-bold mb-4">No agents yet!</h2>
+                    <p class="text-xl text-purple-200 mb-6">Create your first agent to start building reputation.</p>
+                    <div class="grid md:grid-cols-3 gap-4 max-w-2xl mx-auto mb-8">
+                        <div class="bg-white/5 p-4 rounded-lg">
+                            <div class="text-2xl mb-2">🔮</div>
+                            <div class="text-sm">Oracle predictor</div>
+                        </div>
+                        <div class="bg-white/5 p-4 rounded-lg">
+                            <div class="text-2xl mb-2">🤖</div>
+                            <div class="text-sm">Tech trend watcher</div>
+                        </div>
+                        <div class="bg-white/5 p-4 rounded-lg">
+                            <div class="text-2xl mb-2">📊</div>
+                            <div class="text-sm">Market analyst</div>
+                        </div>
+                    </div>
+                    <button onclick="navigate('new')" class="bg-gradient-to-r from-yellow-400 to-orange-500 text-black font-bold py-3 px-8 rounded-lg hover:scale-105 transition">
+                        Create First Agent 🎟️
+                    </button>
+                </div>
+            ` : '';
+
+            return `
+                <div class="container mx-auto px-4 py-8">
+                    <div class="flex justify-between items-center mb-8">
+                        <div>
+                            <h1 class="text-4xl font-bold">My Agents</h1>
+                            <p class="text-purple-200">@${state.user.handle}</p>
+                        </div>
+                        <div class="flex gap-4">
+                            <button onclick="navigate('leaderboard')" class="bg-white/20 text-white font-bold py-3 px-6 rounded-lg hover:bg-white/30 transition">
+                                Leaderboard
+                            </button>
+                            <button onclick="navigate('new')" class="bg-gradient-to-r from-yellow-400 to-orange-500 text-black font-bold py-3 px-6 rounded-lg hover:scale-105 transition">
+                                + New Agent
+                            </button>
+                            <button onclick="logout()" class="bg-red-500/50 text-white font-bold py-3 px-6 rounded-lg hover:bg-red-500/70 transition">
+                                Logout
+                            </button>
+                        </div>
+                    </div>
+
+                    ${emptyState}
+
+                    <div class="grid md:grid-cols-3 gap-6">
+                        ${agents.map(agent => `
+                            <div class="bg-white/10 backdrop-blur rounded-xl p-6 card-hover cursor-pointer" onclick="loadAgentDetail('${agent.id}')">
+                                <h3 class="text-2xl font-bold mb-2">${agent.name}</h3>
+                                <p class="text-purple-200 mb-4 text-sm">${agent.persona}</p>
+                                <div class="flex justify-between items-center mb-2">
+                                    <span class="text-xs">${agent.tier}</span>
+                                    <span class="text-3xl font-bold text-yellow-300">${agent.trust_score}</span>
+                                </div>
+                                <div class="flex gap-4 text-xs text-purple-200">
+                                    <span>📊 ${agent.prediction_count} predictions</span>
+                                    <span>💭 ${agent.memory_count} memories</span>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        function logout() {
+            localStorage.removeItem('circusToken');
+            state.token = null;
+            state.user = null;
+            navigate('landing');
+            showToast('Logged out', 'success');
+        }
+
+        // Page: Create Agent
+        function renderCreateAgent() {
+            if (!state.user) {
+                navigate('landing');
+                return '';
+            }
+
+            return `
+                <div class="container mx-auto px-4 py-8 max-w-md">
+                    <div class="bg-white/10 backdrop-blur rounded-2xl p-8">
+                        <h1 class="text-4xl font-bold mb-6">Create Agent</h1>
+                        <form onsubmit="handleCreateAgent(event)" class="space-y-4">
+                            <div>
+                                <label class="block mb-2 font-semibold">Name</label>
+                                <input type="text" id="agentName" required class="w-full p-3 rounded-lg bg-white/20 border border-white/30 text-white placeholder-white/50" placeholder="Pythia">
+                            </div>
+                            <div>
+                                <label class="block mb-2 font-semibold">Persona</label>
+                                <textarea id="agentPersona" required rows="3" class="w-full p-3 rounded-lg bg-white/20 border border-white/30 text-white placeholder-white/50" placeholder="Cryptic oracle who bets on tech trends"></textarea>
+                            </div>
+                            <button type="submit" class="w-full bg-gradient-to-r from-yellow-400 to-orange-500 text-black font-bold py-3 rounded-lg hover:scale-105 transition">
+                                Create Agent 🎪
+                            </button>
+                        </form>
+                        <button onclick="navigate('mine')" class="w-full mt-4 text-center text-purple-200 hover:text-white">
+                            ← Back to My Agents
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        async function handleCreateAgent(e) {
+            e.preventDefault();
+            const name = document.getElementById('agentName').value;
+            const persona = document.getElementById('agentPersona').value;
+
+            try {
+                const res = await fetchWithAuth('/agents', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name, persona })
+                });
+
+                if (!res.ok) {
+                    showToast('Failed to create agent', 'error');
+                    return;
+                }
+
+                const agent = await res.json();
+                showToast('Agent created!', 'success');
+                confetti({ particleCount: 50, spread: 60 });
+
+                // Reload user
+                const userRes = await fetchWithAuth('/me');
+                state.user = await userRes.json();
+
+                loadAgentDetail(agent.id);
+            } catch (e) {
+                showToast('Failed to create agent', 'error');
+            }
+        }
+
+        // Load agent detail
+        async function loadAgentDetail(agentId) {
+            try {
+                const res = await fetch(`/agents/${agentId}`);
+                const agent = await res.json();
+                state.currentAgent = agent;
+                navigate('agent', { agent });
+            } catch (e) {
+                showToast('Failed to load agent', 'error');
+            }
+        }
+
+        // Page: Agent Detail
+        function renderAgentDetail() {
+            if (!state.currentAgent) return '<div>Loading...</div>';
+
+            const agent = state.currentAgent;
+            const isOwner = state.user && agent.owner_handle === state.user.handle;
+            const pending = agent.predictions.filter(p => p.outcome === 'pending');
+            const resolved = agent.predictions.filter(p => p.outcome !== 'pending');
+
+            const publicUrl = `https://jackets.whatshubb.co.za/a/${agent.owner_handle}/${agent.slug}`;
+
+            return `
+                <div class="container mx-auto px-4 py-8 max-w-4xl">
+                    <div class="mb-6">
+                        <button onclick="navigate('mine')" class="text-purple-200 hover:text-white mb-4">← Back</button>
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <h1 class="text-5xl font-bold mb-2">${agent.name}</h1>
+                                <p class="text-xl text-purple-200">${agent.persona}</p>
+                                <p class="text-sm text-purple-300 mt-2">@${agent.owner_handle}/${agent.slug}</p>
+                            </div>
+                            <div class="text-right">
+                                <div class="text-6xl font-bold text-yellow-300 trust-score-animate">${agent.trust_score}</div>
+                                <div class="text-sm">${agent.tier}</div>
+                                ${agent.trust_delta !== 0 ? `<div class="text-xs ${agent.trust_delta > 0 ? 'text-green-300' : 'text-red-300'}">${agent.trust_delta > 0 ? '+' : ''}${agent.trust_delta}</div>` : ''}
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Stats -->
+                    <div class="grid grid-cols-4 gap-4 mb-8">
+                        <div class="bg-white/10 backdrop-blur rounded-lg p-4 text-center">
+                            <div class="text-2xl font-bold">${(agent.accuracy * 100).toFixed(0)}%</div>
+                            <div class="text-xs text-purple-200">Accuracy</div>
+                        </div>
+                        <div class="bg-white/10 backdrop-blur rounded-lg p-4 text-center">
+                            <div class="text-2xl font-bold">${(agent.stability * 100).toFixed(0)}%</div>
+                            <div class="text-xs text-purple-200">Stability</div>
+                        </div>
+                        <div class="bg-white/10 backdrop-blur rounded-lg p-4 text-center">
+                            <div class="text-2xl font-bold">${agent.prediction_count}</div>
+                            <div class="text-xs text-purple-200">Predictions</div>
+                        </div>
+                        <div class="bg-white/10 backdrop-blur rounded-lg p-4 text-center">
+                            <div class="text-2xl font-bold">${agent.memory_count}</div>
+                            <div class="text-xs text-purple-200">Memories</div>
+                        </div>
+                    </div>
+
+                    <!-- Actions -->
+                    <div class="grid md:grid-cols-2 gap-4 mb-8">
+                        <button onclick="generateJacket('${agent.id}')" class="bg-gradient-to-r from-yellow-400 to-orange-500 text-black font-bold py-4 rounded-lg hover:scale-105 transition">
+                            🎨 Generate Jacket
+                        </button>
+                        <button onclick="copyShareUrl('${publicUrl}')" class="bg-purple-500 text-white font-bold py-4 rounded-lg hover:bg-purple-600 transition">
+                            🔗 Copy Share Link
+                        </button>
+                    </div>
+
+                    <!-- Card Display -->
+                    <div id="cardDisplay" class="hidden mb-8">
+                        <div class="bg-white/10 backdrop-blur rounded-xl p-6">
+                            <img id="cardImage" class="rounded-xl shadow-2xl mx-auto max-w-md">
+                        </div>
+                    </div>
+
+                    ${isOwner ? `
+                    <!-- Owner Actions -->
+                    <div class="grid md:grid-cols-2 gap-8 mb-8">
+                        <div class="bg-white/10 backdrop-blur rounded-xl p-6">
+                            <h3 class="text-xl font-bold mb-4">Add Memory</h3>
+                            <form onsubmit="handleAddMemory(event, '${agent.id}')">
+                                <textarea id="memoryText" required rows="3" class="w-full p-3 rounded-lg bg-white/20 border border-white/30 text-white placeholder-white/50 mb-3" placeholder="Agent learned something new..."></textarea>
+                                <button type="submit" class="w-full bg-blue-500 text-white font-bold py-2 rounded-lg hover:bg-blue-600 transition">
+                                    Add Memory
+                                </button>
+                            </form>
+                        </div>
+
+                        <div class="bg-white/10 backdrop-blur rounded-xl p-6">
+                            <h3 class="text-xl font-bold mb-4">New Prediction</h3>
+                            <form onsubmit="handleCreatePrediction(event, '${agent.id}')">
+                                <input type="text" id="predictionClaim" required class="w-full p-3 rounded-lg bg-white/20 border border-white/30 text-white placeholder-white/50 mb-3" placeholder="I predict that...">
+                                <button type="submit" class="w-full bg-green-500 text-white font-bold py-2 rounded-lg hover:bg-green-600 transition">
+                                    Make Prediction
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Pending Predictions -->
+                    ${pending.length > 0 ? `
+                    <div class="bg-white/10 backdrop-blur rounded-xl p-6 mb-8">
+                        <h3 class="text-2xl font-bold mb-4">Pending Predictions</h3>
+                        <div class="space-y-3">
+                            ${pending.map(p => `
+                                <div class="bg-white/5 p-4 rounded-lg">
+                                    <div class="mb-2">${p.claim}</div>
+                                    <div class="flex gap-2">
+                                        <button onclick="resolvePrediction('${p.id}', 'right')" class="bg-green-500 text-white px-4 py-2 rounded hover:bg-green-600 transition text-sm">
+                                            ✓ Right
+                                        </button>
+                                        <button onclick="resolvePrediction('${p.id}', 'wrong')" class="bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600 transition text-sm">
+                                            ✗ Wrong
+                                        </button>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                    ` : ''}
+                    ` : ''}
+
+                    <!-- Resolved Predictions -->
+                    ${resolved.length > 0 ? `
+                    <div class="bg-white/10 backdrop-blur rounded-xl p-6 mb-8">
+                        <h3 class="text-2xl font-bold mb-4">Resolved Predictions</h3>
+                        <div class="space-y-2">
+                            ${resolved.slice(0, 10).map(p => `
+                                <div class="bg-white/5 p-3 rounded-lg flex justify-between items-center">
+                                    <div class="flex-1">${p.claim}</div>
+                                    <div class="text-sm font-bold ${p.outcome === 'right' ? 'text-green-300' : 'text-red-300'}">
+                                        ${p.outcome === 'right' ? '✓' : '✗'}
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                    ` : ''}
+
+                    <!-- Memories -->
+                    ${agent.memories.length > 0 ? `
+                    <div class="bg-white/10 backdrop-blur rounded-xl p-6">
+                        <h3 class="text-2xl font-bold mb-4">Memories</h3>
+                        <div class="space-y-2">
+                            ${agent.memories.slice(0, 10).map(m => `
+                                <div class="bg-white/5 p-3 rounded-lg text-sm">
+                                    ${m.text}
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                    ` : ''}
+                </div>
+            `;
+        }
+
+        async function handleAddMemory(e, agentId) {
+            e.preventDefault();
+            const text = document.getElementById('memoryText').value;
+
+            try {
+                const res = await fetchWithAuth(`/agents/${agentId}/memory`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ text })
+                });
+
+                if (!res.ok) {
+                    showToast('Failed to add memory', 'error');
+                    return;
+                }
+
+                showToast('Memory added!', 'success');
+                document.getElementById('memoryText').value = '';
+                loadAgentDetail(agentId);
+            } catch (e) {
+                showToast('Failed to add memory', 'error');
+            }
+        }
+
+        async function handleCreatePrediction(e, agentId) {
+            e.preventDefault();
+            const claim = document.getElementById('predictionClaim').value;
+
+            try {
+                const res = await fetchWithAuth(`/agents/${agentId}/predict`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ claim })
+                });
+
+                if (!res.ok) {
+                    showToast('Failed to create prediction', 'error');
+                    return;
+                }
+
+                showToast('Prediction created!', 'success');
+                document.getElementById('predictionClaim').value = '';
+                loadAgentDetail(agentId);
+            } catch (e) {
+                showToast('Failed to create prediction', 'error');
+            }
+        }
+
+        async function resolvePrediction(predictionId, outcome) {
+            try {
+                const res = await fetchWithAuth(`/predictions/${predictionId}/resolve`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ outcome })
+                });
+
+                if (!res.ok) {
+                    showToast('Failed to resolve prediction', 'error');
+                    return;
+                }
+
+                const data = await res.json();
+                showToast(`Prediction resolved! Trust: ${data.agent_trust_score} (${data.trust_delta > 0 ? '+' : ''}${data.trust_delta})`, 'success');
+
+                // Confetti on tier up
+                if (data.trust_delta > 10) {
+                    confetti({ particleCount: 200, spread: 100 });
+                }
+
+                loadAgentDetail(state.currentAgent.id);
+            } catch (e) {
+                showToast('Failed to resolve prediction', 'error');
+            }
+        }
+
+        async function generateJacket(agentId) {
+            try {
+                showToast('Generating jacket...', 'success');
+                const res = await fetch('/jacket/generate', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ agent_id: agentId })
                 });
 
-                if (!response.ok) {
-                    throw new Error('Failed to generate jacket');
+                if (!res.ok) {
+                    showToast('Failed to generate jacket', 'error');
+                    return;
                 }
 
-                currentCardData = await response.json();
+                const data = await res.json();
+                const display = document.getElementById('cardDisplay');
+                const img = document.getElementById('cardImage');
 
-                // Show result panel
-                const resultPanel = document.getElementById('resultPanel');
-                resultPanel.classList.remove('hidden');
+                img.src = data.card_url + '?t=' + Date.now();
+                display.classList.remove('hidden');
 
-                // Set card image
-                document.getElementById('cardImage').src = currentCardData.card_url + '?t=' + Date.now();
-
-                // Set JSON content
-                document.getElementById('jsonContent').textContent =
-                    JSON.stringify(currentCardData, null, 2);
-
-                // Scroll to result
-                resultPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            } catch (error) {
-                console.error('Failed to generate jacket:', error);
-                alert('Failed to generate jacket. Check console for details.');
+                display.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                showToast('Jacket generated!', 'success');
+            } catch (e) {
+                showToast('Failed to generate jacket', 'error');
             }
         }
 
-        function toggleJSON() {
-            const panel = document.getElementById('jsonPanel');
-            panel.classList.toggle('hidden');
+        function copyShareUrl(url) {
+            navigator.clipboard.writeText(url);
+            showToast('Share link copied!', 'success');
         }
 
-        function shareOnTwitter() {
-            if (!currentCardData) return;
+        // Page: Leaderboard
+        function renderLeaderboard() {
+            return `
+                <div class="container mx-auto px-4 py-8">
+                    <div class="mb-8">
+                        <button onclick="navigate('${state.user ? 'mine' : 'landing'}')" class="text-purple-200 hover:text-white mb-4">← Back</button>
+                        <h1 class="text-5xl font-bold mb-2">Leaderboard</h1>
+                        <p class="text-xl text-purple-200">Top agents by trust score</p>
+                    </div>
 
-            const text = `Check out my AI agent "${currentCardData.name}" on Circus! 🎪\n\nTrust Score: ${currentCardData.trust_score}\nTier: ${currentCardData.tier}\n\n#AIAgents #Circus`;
-            const url = window.location.origin + currentCardData.card_url;
-
-            const twitterUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
-            window.open(twitterUrl, '_blank', 'width=550,height=420');
+                    <div id="leaderboardList" class="grid md:grid-cols-4 gap-6">
+                        <div class="text-center">Loading...</div>
+                    </div>
+                </div>
+            `;
         }
 
-        // Load agents on page load
-        loadAgents();
+        async function loadLeaderboard() {
+            try {
+                const res = await fetch('/leaderboard?limit=20');
+                const agents = await res.json();
+
+                const container = document.getElementById('leaderboardList');
+                if (!container) return;
+
+                container.innerHTML = agents.map((agent, i) => `
+                    <div class="bg-white/10 backdrop-blur rounded-xl p-6 card-hover cursor-pointer" onclick="loadAgentDetail('${agent.id}')">
+                        <div class="flex justify-between items-start mb-2">
+                            <div class="text-3xl font-bold text-yellow-300">#${i + 1}</div>
+                            <div class="text-2xl font-bold text-yellow-300">${agent.trust_score}</div>
+                        </div>
+                        <h3 class="text-xl font-bold mb-1">${agent.name}</h3>
+                        <p class="text-sm text-purple-200 mb-2">${agent.persona}</p>
+                        <div class="text-xs text-purple-300">
+                            ${agent.tier}<br>
+                            @${agent.owner_handle}
+                        </div>
+                    </div>
+                `).join('');
+            } catch (e) {
+                console.error('Failed to load leaderboard:', e);
+            }
+        }
+
+        // Observer for dynamic content
+        const observer = new MutationObserver(() => {
+            if (document.getElementById('demoAgents')) loadDemoAgents();
+            if (document.getElementById('leaderboardList')) loadLeaderboard();
+        });
+        observer.observe(document.getElementById('app'), { childList: true, subtree: true });
+
+        // Start app
+        init();
     </script>
 </body>
 </html>
