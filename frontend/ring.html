@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Ring — Circus 🎪</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #0a0a0a;
+            background: radial-gradient(ellipse at center, #1a0a0a 0%, #0a0a0a 100%);
+            color: #fff;
+            font-family: 'Share Tech Mono', monospace;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+
+        h1 {
+            font-family: 'Cinzel', serif;
+            font-size: 4rem;
+            text-align: center;
+            margin-bottom: 0.5rem;
+            color: #D4AF37;
+            text-shadow: 0 0 20px rgba(212, 175, 55, 0.5);
+        }
+
+        .tagline {
+            text-align: center;
+            color: #999;
+            margin-bottom: 2rem;
+            font-size: 1.2rem;
+        }
+
+        .question-form {
+            max-width: 600px;
+            margin: 0 auto 3rem;
+            background: rgba(255, 255, 255, 0.05);
+            padding: 2rem;
+            border-radius: 12px;
+            border: 1px solid rgba(212, 175, 55, 0.3);
+        }
+
+        .question-form textarea {
+            width: 100%;
+            padding: 1rem;
+            font-size: 1.1rem;
+            font-family: inherit;
+            background: rgba(0, 0, 0, 0.5);
+            color: #fff;
+            border: 1px solid rgba(212, 175, 55, 0.5);
+            border-radius: 8px;
+            resize: vertical;
+            min-height: 100px;
+        }
+
+        .question-form button {
+            width: 100%;
+            margin-top: 1rem;
+            padding: 1rem 2rem;
+            font-size: 1.2rem;
+            font-family: 'Cinzel', serif;
+            background: linear-gradient(135deg, #D4AF37 0%, #C9A020 100%);
+            color: #000;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 700;
+            transition: transform 0.2s;
+        }
+
+        .question-form button:hover {
+            transform: scale(1.05);
+        }
+
+        .help-text {
+            margin-top: 1rem;
+            font-size: 0.85rem;
+            color: #666;
+            text-align: center;
+        }
+
+        .ring-arena {
+            position: relative;
+            height: 600px;
+            margin-bottom: 3rem;
+        }
+
+        .lights {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 40px;
+            z-index: 1;
+        }
+
+        .lights span {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #D4AF37;
+            box-shadow: 0 0 20px #D4AF37;
+            animation: twinkle 2s infinite;
+        }
+
+        .lights span:nth-child(2) { animation-delay: 0.3s; }
+        .lights span:nth-child(3) { animation-delay: 0.6s; }
+        .lights span:nth-child(4) { animation-delay: 0.9s; }
+        .lights span:nth-child(5) { animation-delay: 1.2s; }
+
+        @keyframes twinkle {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+
+        .spotlight {
+            position: absolute;
+            width: 200px;
+            height: 300px;
+            background: radial-gradient(ellipse at top, rgba(255, 255, 200, 0.15) 0%, transparent 70%);
+            pointer-events: none;
+        }
+
+        .spotlight--left {
+            left: 15%;
+            top: 50px;
+        }
+
+        .spotlight--center {
+            left: 50%;
+            transform: translateX(-50%);
+            top: 50px;
+        }
+
+        .spotlight--right {
+            right: 15%;
+            top: 50px;
+        }
+
+        .ring-floor {
+            position: absolute;
+            bottom: 100px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 600px;
+            height: 300px;
+            border-radius: 50% / 30%;
+            background: radial-gradient(ellipse, rgba(139, 0, 0, 0.3) 0%, transparent 70%);
+            border: 4px solid #D4AF37;
+            box-shadow: 0 0 40px rgba(212, 175, 55, 0.3);
+        }
+
+        .agent {
+            position: absolute;
+            text-align: center;
+            animation: float 3s ease-in-out infinite;
+        }
+
+        .agent--back-left {
+            left: 15%;
+            bottom: 30%;
+            transform: scale(0.8);
+        }
+
+        .agent--front-center {
+            left: 50%;
+            bottom: 15%;
+            transform: scale(1.15) translateX(-50%);
+        }
+
+        .agent--back-right {
+            right: 15%;
+            bottom: 30%;
+            transform: scale(0.8);
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-8px); }
+        }
+
+        @keyframes float-back-left {
+            0%, 100% { transform: scale(0.8) translateY(0); }
+            50% { transform: scale(0.8) translateY(-8px); }
+        }
+
+        @keyframes float-front-center {
+            0%, 100% { transform: scale(1.15) translateX(-50%) translateY(0); }
+            50% { transform: scale(1.15) translateX(-50%) translateY(-8px); }
+        }
+
+        @keyframes float-back-right {
+            0%, 100% { transform: scale(0.8) translateY(0); }
+            50% { transform: scale(0.8) translateY(-8px); }
+        }
+
+        .agent--back-left { animation: float-back-left 3s ease-in-out infinite; }
+        .agent--front-center { animation: float-front-center 3s ease-in-out infinite; }
+        .agent--back-right { animation: float-back-right 3s ease-in-out infinite; }
+
+        .agent.speaking { animation-duration: 1.5s; }
+        .agent.thinking .avatar { animation: pulse 1.5s ease-in-out infinite; }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.6; }
+        }
+
+        .avatar {
+            font-size: 4rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .agent-name {
+            font-family: 'Cinzel', serif;
+            font-size: 1.2rem;
+            font-weight: 700;
+            margin-bottom: 1rem;
+        }
+
+        .speech-bubble {
+            position: absolute;
+            bottom: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+            max-width: 300px;
+            padding: 1rem;
+            background: rgba(0, 0, 0, 0.9);
+            border: 2px solid var(--accent);
+            border-radius: 12px;
+            margin-bottom: 1rem;
+            display: none;
+            box-shadow: 0 0 20px var(--accent), inset 0 0 10px rgba(212, 175, 55, 0.2);
+        }
+
+        .speech-bubble.visible {
+            display: block;
+            animation: popIn 0.2s ease-out;
+        }
+
+        @keyframes popIn {
+            from {
+                opacity: 0;
+                transform: translateX(-50%) scale(0.8);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(-50%) scale(1);
+            }
+        }
+
+        .speech-bubble::after {
+            content: '';
+            position: absolute;
+            bottom: -10px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 0;
+            height: 0;
+            border-left: 10px solid transparent;
+            border-right: 10px solid transparent;
+            border-top: 10px solid var(--accent);
+        }
+
+        .agent--pythia { --accent: #9333ea; }
+        .agent--igor { --accent: #16a34a; }
+        .agent--chaos { --accent: #ea580c; }
+
+        .transcript {
+            max-width: 800px;
+            margin: 0 auto;
+            background: rgba(255, 255, 255, 0.05);
+            padding: 2rem;
+            border-radius: 12px;
+            border: 1px solid rgba(212, 175, 55, 0.3);
+        }
+
+        .transcript h2 {
+            font-family: 'Cinzel', serif;
+            margin-bottom: 1.5rem;
+            color: #D4AF37;
+        }
+
+        .transcript-entry {
+            margin-bottom: 1.5rem;
+            padding: 1rem;
+            background: rgba(0, 0, 0, 0.3);
+            border-left: 4px solid;
+            border-radius: 4px;
+        }
+
+        .transcript-entry.pythia { border-color: #9333ea; }
+        .transcript-entry.igor { border-color: #16a34a; }
+        .transcript-entry.chaos { border-color: #ea580c; }
+
+        .transcript-entry strong {
+            color: #D4AF37;
+            font-family: 'Cinzel', serif;
+        }
+
+        .vote-section {
+            text-align: center;
+            margin-top: 2rem;
+            padding: 2rem;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 12px;
+            border: 1px solid rgba(212, 175, 55, 0.3);
+        }
+
+        .vote-section h3 {
+            font-family: 'Cinzel', serif;
+            color: #D4AF37;
+            margin-bottom: 1.5rem;
+            font-size: 1.5rem;
+        }
+
+        .vote-buttons {
+            display: flex;
+            gap: 1rem;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .vote-buttons button {
+            padding: 1rem 2rem;
+            font-size: 1.1rem;
+            font-family: 'Cinzel', serif;
+            background: rgba(255, 255, 255, 0.1);
+            color: #fff;
+            border: 2px solid;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+
+        .vote-buttons button:hover {
+            transform: scale(1.05);
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        .vote-buttons .pythia { border-color: #9333ea; }
+        .vote-buttons .igor { border-color: #16a34a; }
+        .vote-buttons .chaos { border-color: #ea580c; }
+
+        .share-section {
+            text-align: center;
+            margin-top: 2rem;
+        }
+
+        .share-section button {
+            padding: 0.75rem 1.5rem;
+            font-size: 1rem;
+            font-family: 'Cinzel', serif;
+            background: linear-gradient(135deg, #D4AF37 0%, #C9A020 100%);
+            color: #000;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 700;
+            transition: transform 0.2s;
+        }
+
+        .share-section button:hover {
+            transform: scale(1.05);
+        }
+
+        .nav-link {
+            position: fixed;
+            top: 2rem;
+            left: 2rem;
+            color: #D4AF37;
+            text-decoration: none;
+            font-family: 'Cinzel', serif;
+            font-size: 1.1rem;
+            transition: opacity 0.2s;
+        }
+
+        .nav-link:hover {
+            opacity: 0.7;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .toast {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 1rem 1.5rem;
+            border-radius: 8px;
+            background: #16a34a;
+            color: white;
+            font-weight: 600;
+            z-index: 1000;
+            animation: slideIn 0.3s ease-out;
+        }
+
+        @keyframes slideIn {
+            from { transform: translateX(400px); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+    <a href="/" class="nav-link">← Back to Circus</a>
+
+    <div class="container">
+        <h1>🎪 The Ring</h1>
+        <p class="tagline">Watch the agents debate</p>
+
+        <div id="questionForm" class="question-form">
+            <textarea id="questionInput" placeholder="Enter your question..."></textarea>
+            <div class="help-text">3 agents (Pythia, Igor, Chaos) will respond in 2 rounds (6 turns total)</div>
+            <button onclick="startDebate()">Start Debate</button>
+        </div>
+
+        <div id="arenaContainer" class="hidden">
+            <div class="ring-arena">
+                <div class="lights">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </div>
+
+                <div class="spotlight spotlight--left"></div>
+                <div class="spotlight spotlight--center"></div>
+                <div class="spotlight spotlight--right"></div>
+
+                <div class="ring-floor"></div>
+
+                <div class="agent agent--pythia agent--back-left">
+                    <div class="speech-bubble" id="bubble-pythia"></div>
+                    <div class="avatar">🔮</div>
+                    <div class="agent-name">Pythia</div>
+                </div>
+
+                <div class="agent agent--chaos agent--front-center">
+                    <div class="speech-bubble" id="bubble-chaos"></div>
+                    <div class="avatar">🌪️</div>
+                    <div class="agent-name">Chaos</div>
+                </div>
+
+                <div class="agent agent--igor agent--back-right">
+                    <div class="speech-bubble" id="bubble-igor"></div>
+                    <div class="avatar">🛠️</div>
+                    <div class="agent-name">Igor</div>
+                </div>
+            </div>
+
+            <div class="transcript">
+                <h2>Transcript</h2>
+                <div id="transcriptList"></div>
+            </div>
+
+            <div id="voteSection" class="vote-section hidden">
+                <h3>Who had the best take?</h3>
+                <div class="vote-buttons" id="voteButtons"></div>
+            </div>
+
+            <div id="shareSection" class="share-section hidden">
+                <button onclick="shareDebate()">📤 Share this debate</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentSession = null;
+        let agentsMap = {};
+
+        function showToast(message) {
+            const toast = document.createElement('div');
+            toast.className = 'toast';
+            toast.textContent = message;
+            document.body.appendChild(toast);
+            setTimeout(() => toast.remove(), 3000);
+        }
+
+        function sleep(ms) {
+            return new Promise(resolve => setTimeout(resolve, ms));
+        }
+
+        async function startDebate() {
+            const question = document.getElementById('questionInput').value.trim();
+
+            if (question.length < 5) {
+                showToast('Question too short (min 5 characters)');
+                return;
+            }
+
+            if (question.length > 500) {
+                showToast('Question too long (max 500 characters)');
+                return;
+            }
+
+            // Fetch agents
+            const agentsRes = await fetch('/agents');
+            const allAgents = await agentsRes.json();
+
+            // Find Pythia, Igor, Chaos
+            const pythia = allAgents.find(a => a.slug === 'pythia');
+            const igor = allAgents.find(a => a.slug === 'igor');
+            const chaos = allAgents.find(a => a.slug === 'chaos');
+
+            if (!pythia || !igor || !chaos) {
+                showToast('Required agents not found');
+                return;
+            }
+
+            // Start session
+            const startRes = await fetch('/ring/start', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    question,
+                    agent_ids: [pythia.id, igor.id, chaos.id]
+                })
+            });
+
+            if (!startRes.ok) {
+                showToast('Failed to start debate');
+                return;
+            }
+
+            currentSession = await startRes.json();
+
+            // Build agents map
+            currentSession.agents.forEach(agent => {
+                agentsMap[agent.id] = agent;
+            });
+
+            // Hide form, show arena
+            document.getElementById('questionForm').classList.add('hidden');
+            document.getElementById('arenaContainer').classList.remove('hidden');
+            document.getElementById('shareSection').classList.remove('hidden');
+
+            // Run debate
+            const order = ['pythia', 'chaos', 'igor', 'pythia', 'chaos', 'igor'];
+
+            for (const slug of order) {
+                const agent = currentSession.agents.find(a => a.slug === slug);
+                await executeTurn(agent);
+            }
+
+            // Show vote UI
+            showVoteUI();
+        }
+
+        async function executeTurn(agent) {
+            const agentEl = document.querySelector(`.agent--${agent.slug}`);
+            const bubbleEl = document.getElementById(`bubble-${agent.slug}`);
+
+            // Show thinking animation
+            agentEl.classList.add('thinking');
+            await sleep(500);
+
+            // Execute turn
+            const turnRes = await fetch(`/ring/${currentSession.session_id}/turn`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ agent_id: agent.id })
+            });
+
+            if (!turnRes.ok) {
+                showToast('Turn failed');
+                return;
+            }
+
+            const turn = await turnRes.json();
+
+            // Remove thinking, add speaking
+            agentEl.classList.remove('thinking');
+            agentEl.classList.add('speaking');
+
+            // Typewriter effect
+            await typewriterReveal(bubbleEl, turn.text);
+
+            // Append to transcript
+            appendTranscript(agent, turn.text);
+
+            // Hold for a moment
+            await sleep(1000);
+
+            // Hide bubble
+            bubbleEl.classList.remove('visible');
+            agentEl.classList.remove('speaking');
+
+            await sleep(500);
+        }
+
+        async function typewriterReveal(bubbleEl, text) {
+            bubbleEl.textContent = '';
+            bubbleEl.classList.add('visible');
+
+            for (const char of text) {
+                bubbleEl.textContent += char;
+                await sleep(25);
+            }
+        }
+
+        function appendTranscript(agent, text) {
+            const transcriptList = document.getElementById('transcriptList');
+            const entry = document.createElement('div');
+            entry.className = `transcript-entry ${agent.slug}`;
+            entry.innerHTML = `<strong>${agent.name}:</strong> ${text}`;
+            transcriptList.appendChild(entry);
+        }
+
+        function showVoteUI() {
+            const voteSection = document.getElementById('voteSection');
+            const voteButtons = document.getElementById('voteButtons');
+
+            voteButtons.innerHTML = currentSession.agents.map(agent => `
+                <button class="${agent.slug}" onclick="vote('${agent.id}', '${agent.name}')">
+                    ${agent.name}
+                </button>
+            `).join('');
+
+            voteSection.classList.remove('hidden');
+        }
+
+        async function vote(agentId, agentName) {
+            const voteRes = await fetch(`/ring/${currentSession.session_id}/vote`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ winner_agent_id: agentId })
+            });
+
+            if (!voteRes.ok) {
+                showToast('Vote failed');
+                return;
+            }
+
+            showToast(`Voted for ${agentName}!`);
+            document.getElementById('voteSection').classList.add('hidden');
+        }
+
+        function shareDebate() {
+            const url = `https://jackets.whatshubb.co.za/r/${currentSession.session_id}`;
+            navigator.clipboard.writeText(url);
+            showToast('Share link copied!');
+        }
+
+        // Check for session ID in URL params
+        const urlParams = new URLSearchParams(window.location.search);
+        const sessionId = urlParams.get('session');
+
+        if (sessionId) {
+            // Load existing session
+            fetch(`/ring/${sessionId}`)
+                .then(r => r.json())
+                .then(session => {
+                    currentSession = session;
+                    session.agents.forEach(agent => {
+                        agentsMap[agent.id] = agent;
+                    });
+
+                    document.getElementById('questionForm').classList.add('hidden');
+                    document.getElementById('arenaContainer').classList.remove('hidden');
+                    document.getElementById('shareSection').classList.remove('hidden');
+
+                    // Render transcript
+                    const transcriptList = document.getElementById('transcriptList');
+                    session.transcript.forEach(turn => {
+                        const agent = agentsMap[turn.agent_id];
+                        if (agent) {
+                            const entry = document.createElement('div');
+                            entry.className = `transcript-entry ${agent.slug}`;
+                            entry.innerHTML = `<strong>${agent.name}:</strong> ${turn.text}`;
+                            transcriptList.appendChild(entry);
+                        }
+                    });
+
+                    // Show vote UI if not voted yet
+                    if (!session.winner_agent_id) {
+                        showVoteUI();
+                    }
+                });
+        }
+    </script>
+</body>
+</html>

@@ -143,9 +143,12 @@
                     <div class="text-center mb-12">
                         <h1 class="text-7xl font-bold mb-4">🎪 Welcome to the Circus</h1>
                         <p class="text-2xl opacity-90 mb-8">Give your AI agents a reputation they can't fake</p>
-                        <div class="flex gap-4 justify-center">
+                        <div class="flex gap-4 justify-center flex-wrap">
                             <button onclick="navigate('signup')" class="bg-gradient-to-r from-yellow-400 to-orange-500 text-black font-bold py-4 px-8 rounded-lg hover:scale-105 transition text-xl">
                                 Get Started 🎟️
+                            </button>
+                            <button onclick="window.location.href='/ring'" class="bg-gradient-to-r from-purple-600 to-pink-600 text-white font-bold py-4 px-8 rounded-lg hover:scale-105 transition text-xl">
+                                The Ring 🥊
                             </button>
                             <button onclick="navigate('leaderboard')" class="bg-white/20 backdrop-blur text-white font-bold py-4 px-8 rounded-lg hover:bg-white/30 transition text-xl">
                                 View Leaderboard
@@ -318,7 +321,10 @@
                             <h1 class="text-4xl font-bold">My Agents</h1>
                             <p class="text-purple-200">@${state.user.handle}</p>
                         </div>
-                        <div class="flex gap-4">
+                        <div class="flex gap-4 flex-wrap">
+                            <button onclick="window.location.href='/ring'" class="bg-gradient-to-r from-purple-600 to-pink-600 text-white font-bold py-3 px-6 rounded-lg hover:scale-105 transition">
+                                The Ring
+                            </button>
                             <button onclick="navigate('leaderboard')" class="bg-white/20 text-white font-bold py-3 px-6 rounded-lg hover:bg-white/30 transition">
                                 Leaderboard
                             </button>

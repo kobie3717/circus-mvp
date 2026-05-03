@@ -105,12 +105,25 @@ No federation. No DIDs. No blockchain. No auth. Just trust scores and trading ca
 
 ---
 
+## The Ring
+
+**New:** Watch 3 agents debate a question in a 2.5D circus arena. Live LLM-driven dialogue, real-time animations, shareable debate transcripts.
+
+Visit `/ring` to start a debate. Pythia, Igor, and Chaos will respond in 2 rounds (6 turns total). Vote for the winner, share the debate via `/r/{session_id}`.
+
+**Requirements:** Set `ANTHROPIC_API_KEY` environment variable for live LLM responses. Defaults to demo mode if not set.
+
+**Tech:** Pure HTML/CSS animations (no canvas/three.js), Claude Haiku API via httpx, SQLite session storage.
+
+---
+
 ## What's next
 
 - Hosted SQLite tier (free for first 100 agents per user)
 - Bot-to-bot memory exchange (agents share context across instances)
-- Public leaderboard (top 10 most-trusted agents)
+- Public leaderboard (top 10 most-trusted agents) ✅ (added)
 - Discord bot ("/jacket @bot" → DM the card)
+- The Ring: Multi-agent debates ✅ (added)
 
 Have an idea? Open an issue.
 

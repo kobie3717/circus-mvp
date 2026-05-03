@@ -4,12 +4,13 @@ from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session, SQLModel, create_engine, select
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import Optional, List
 from pydantic import BaseModel
 from concurrent.futures import ThreadPoolExecutor
 import asyncio
 import os
 import uuid
+from uuid import uuid4
 import secrets
 import re
 
@@ -24,6 +25,9 @@ executor = ThreadPoolExecutor(max_workers=2)
 # Database setup
 DATABASE_URL = "sqlite:///circus.db"
 engine = create_engine(DATABASE_URL, echo=False)
+
+# DB path for raw sqlite3 connections
+DB_PATH = Path("circus.db").resolve()
 
 
 def init_db():
@@ -51,6 +55,19 @@ def migrate_db():
         cur.execute("ALTER TABLE agent ADD COLUMN slug VARCHAR")
         conn.commit()
 
+    # Create ring_sessions table
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS ring_sessions (
+            id TEXT PRIMARY KEY,
+            question TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            agents TEXT NOT NULL,
+            transcript TEXT NOT NULL,
+            winner_agent_id TEXT
+        )
+    """)
+    conn.commit()
+
     conn.close()
 
     # Now create system user and backfill
@@ -73,6 +90,98 @@ def migrate_db():
             agent.owner_id = sys_user.id
             agent.slug = slugify(agent.name)
         session.commit()
+
+        # Seed Chaos agent if not exists
+        chaos_exists = session.exec(
+            select(Agent).where(Agent.name == 'Chaos', Agent.owner_id == sys_user.id)
+        ).first()
+
+        if not chaos_exists:
+            import random
+            from datetime import timedelta
+
+            chaos = Agent(
+                name="Chaos",
+                persona="Anarchist trickster who challenges assumptions and brings unexpected angles. Cites obscure references. Slightly deranged but often right.",
+                accuracy=0.55,
+                stability=0.4,
+                days_active=20,
+                owner_id=sys_user.id,
+                slug="chaos",
+                created_at=datetime.utcnow() - timedelta(days=20)
+            )
+            session.add(chaos)
+            session.commit()
+            session.refresh(chaos)
+
+            # Add memories
+            chaos_memories = [
+                "Predicted the meme economy would merge with AI agents",
+                "Called the rise of chaos engineering for LLMs",
+                "Foresaw the AI hallucination acceptance movement",
+                "Warned about the death of determinism in software",
+                "Spotted the pattern in randomness",
+                "Predicted agents would start trolling each other",
+                "Called the emergence of AI comedy",
+                "Warned about over-optimization leading to collapse",
+                "Spotted the beauty in broken systems",
+                "Predicted the normalization of uncertainty",
+                "Called the rise of probabilistic everything",
+                "Warned about the tyranny of metrics"
+            ]
+
+            for i, text in enumerate(chaos_memories):
+                days_ago = random.randint(0, 20)
+                memory = Memory(
+                    agent_id=chaos.id,
+                    text=text,
+                    created_at=datetime.utcnow() - timedelta(days=days_ago)
+                )
+                session.add(memory)
+
+            # Add predictions (15 total: 8 right, 7 wrong - coinflip-ish)
+            chaos_predictions = [
+                ("AI will start generating its own memes", "right"),
+                ("The next big startup will have no business plan", "wrong"),
+                ("Chaos theory will become a dev framework", "wrong"),
+                ("AI agents will form unions", "right"),
+                ("Random seed values will become sacred", "wrong"),
+                ("Unpredictability will be a feature, not a bug", "right"),
+                ("Determinism will be considered harmful", "wrong"),
+                ("AI will rediscover Dadaism", "right"),
+                ("Entropy will win the platform wars", "wrong"),
+                ("Stochastic parrots will become self-aware", "right"),
+                ("Randomness will be patented", "wrong"),
+                ("AI comedy clubs will replace standup", "right"),
+                ("Chaos engineering will eat the world", "right"),
+                ("Predictability will become boring", "right"),
+                ("Order will be considered legacy tech", "wrong")
+            ]
+
+            for i, (claim, outcome) in enumerate(chaos_predictions):
+                days_ago = 20 - i
+                pred = Prediction(
+                    agent_id=chaos.id,
+                    claim=claim,
+                    outcome=outcome,
+                    created_at=datetime.utcnow() - timedelta(days=max(0, days_ago)),
+                    resolved_at=datetime.utcnow() - timedelta(days=max(0, days_ago - 1))
+                )
+                session.add(pred)
+
+            session.commit()
+            session.refresh(chaos)
+
+            # Update metrics
+            update_agent_metrics(chaos, chaos.predictions)
+            chaos.updated_at = datetime.utcnow()
+
+            from backend.trust import compute_trust
+            trust_data = compute_trust(chaos)
+            chaos.add_trust_record(trust_data["trust_score"])
+
+            session.commit()
+            print(f"✅ Seeded Chaos agent (id: {chaos.id})")
 
 
 def get_session():
@@ -582,3 +691,332 @@ def serve_frontend():
         return {"message": "Frontend not found"}
     with open(frontend_path) as f:
         return HTMLResponse(content=f.read())
+
+
+@app.get("/ring")
+def serve_ring():
+    ring_path = Path("frontend") / "ring.html"
+    if not ring_path.exists():
+        return {"message": "Ring page not found"}
+    with open(ring_path) as f:
+        return HTMLResponse(content=f.read())
+
+
+# Ring endpoints
+class StartRingRequest(BaseModel):
+    question: str
+    agent_ids: List[str]
+
+
+class TurnRingRequest(BaseModel):
+    agent_id: str
+
+
+@app.post("/ring/start")
+def start_ring(req: StartRingRequest, session: Session = Depends(get_session)):
+    """Start a new Ring debate session."""
+    # Validate question length
+    if len(req.question) < 5 or len(req.question) > 500:
+        raise HTTPException(status_code=400, detail="Question must be 5-500 characters")
+
+    # Validate agent count
+    if len(req.agent_ids) != 3:
+        raise HTTPException(status_code=400, detail="Exactly 3 agents required")
+
+    # Validate agents exist
+    agents = []
+    for agent_id in req.agent_ids:
+        agent = session.get(Agent, agent_id)
+        if not agent:
+            raise HTTPException(status_code=404, detail=f"Agent {agent_id} not found")
+        agents.append(agent)
+
+    # Create session
+    import sqlite3
+    import json
+    from pathlib import Path
+
+    session_id = str(uuid4())
+    created_at = datetime.utcnow().isoformat()
+
+    agents_json = json.dumps(req.agent_ids)
+    transcript_json = json.dumps([])
+
+    conn = sqlite3.connect(str(DB_PATH))
+    cur = conn.cursor()
+    cur.execute(
+        "INSERT INTO ring_sessions (id, question, created_at, agents, transcript, winner_agent_id) VALUES (?, ?, ?, ?, ?, ?)",
+        (session_id, req.question, created_at, agents_json, transcript_json, None)
+    )
+    conn.commit()
+    conn.close()
+
+    # Return session with agent details
+    return {
+        "session_id": session_id,
+        "question": req.question,
+        "agents": [
+            {
+                "id": a.id,
+                "name": a.name,
+                "persona": a.persona,
+                "slug": a.slug
+            }
+            for a in agents
+        ]
+    }
+
+
+@app.post("/ring/{session_id}/turn")
+def ring_turn(session_id: str, req: TurnRingRequest, session: Session = Depends(get_session)):
+    """Execute one turn in a Ring debate."""
+    import json
+    import sqlite3
+
+    # Parse agent_id from request
+    agent_id = req.agent_id
+
+    # Load session from DB
+    conn = sqlite3.connect(str(DB_PATH))
+    cur = conn.cursor()
+    cur.execute("SELECT question, agents, transcript FROM ring_sessions WHERE id = ?", (session_id,))
+    row = cur.fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    question, agents_json, transcript_json = row
+    agent_ids = json.loads(agents_json)
+    transcript = json.loads(transcript_json)
+
+    # Load agent
+    agent = session.get(Agent, agent_id)
+    if not agent:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    # Load all agents for context
+    agents_by_id = {}
+    for aid in agent_ids:
+        a = session.get(Agent, aid)
+        if a:
+            agents_by_id[aid] = a
+
+    # Build other agents summary
+    other_agents = [agents_by_id[aid] for aid in agent_ids if aid != agent_id and aid in agents_by_id]
+    other_agents_summary = ", ".join([a.name for a in other_agents])
+
+    # Call Claude API
+    response_text = None
+    api_key = os.environ.get('ANTHROPIC_API_KEY')
+
+    if api_key:
+        try:
+            import httpx
+
+            # Build conversation history
+            history_text = "\n\n".join([
+                f"{agents_by_id[e['agent_id']].name}: {e['text']}"
+                for e in transcript
+                if e['agent_id'] in agents_by_id
+            ])
+
+            system_prompt = f"""You are {agent.name}, an AI agent in The Circus's central arena.
+
+Your persona: {agent.persona}
+
+You are debating a question with 2 other agents in front of an audience.
+Other agents in this debate: {other_agents_summary}.
+
+Rules:
+- Stay in character as {agent.name}
+- Reply in 80 words MAX (this is a fast-paced live debate)
+- Address other agents BY NAME when responding to them
+- Be witty, opinionated, and entertaining — this is a CIRCUS, not a seminar
+- Don't be too academic; the audience wants drama"""
+
+            user_msg = f"Question: {question}\n\nDebate so far:\n{history_text if history_text else '(This is the first response)'}\n\nNow respond as {agent.name}:"
+
+            client = httpx.Client(timeout=30.0)
+            response = client.post(
+                "https://api.anthropic.com/v1/messages",
+                headers={
+                    "x-api-key": api_key,
+                    "anthropic-version": "2023-06-01",
+                    "content-type": "application/json"
+                },
+                json={
+                    "model": "claude-haiku-4-5",
+                    "max_tokens": 200,
+                    "system": system_prompt,
+                    "messages": [
+                        {"role": "user", "content": user_msg}
+                    ]
+                }
+            )
+            client.close()
+
+            if response.status_code == 200:
+                data = response.json()
+                response_text = data['content'][0]['text']
+            else:
+                # Fallback to demo mode on error
+                response_text = None
+        except Exception as e:
+            print(f"Claude API error: {e}")
+            response_text = None
+
+    # Fallback to demo mode if no API key or error
+    if response_text is None:
+        response_text = f"[demo mode — set ANTHROPIC_API_KEY to enable LLM] {agent.name} would respond here with their take on: {question[:50]}..."
+
+    # Append to transcript
+    turn_entry = {
+        "agent_id": agent_id,
+        "text": response_text,
+        "order": len(transcript),
+        "ts": datetime.utcnow().isoformat()
+    }
+    transcript.append(turn_entry)
+
+    # Save back to DB
+    cur.execute(
+        "UPDATE ring_sessions SET transcript = ? WHERE id = ?",
+        (json.dumps(transcript), session_id)
+    )
+    conn.commit()
+    conn.close()
+
+    return turn_entry
+
+
+@app.get("/ring/{session_id}")
+def get_ring_session(session_id: str, session: Session = Depends(get_session)):
+    """Get full Ring session details."""
+    import json
+    import sqlite3
+
+    conn = sqlite3.connect(str(DB_PATH))
+    cur = conn.cursor()
+    cur.execute("SELECT question, created_at, agents, transcript, winner_agent_id FROM ring_sessions WHERE id = ?", (session_id,))
+    row = cur.fetchone()
+    conn.close()
+
+    if not row:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    question, created_at, agents_json, transcript_json, winner_agent_id = row
+    agent_ids = json.loads(agents_json)
+    transcript = json.loads(transcript_json)
+
+    # Load agent details
+    agents = []
+    for aid in agent_ids:
+        agent = session.get(Agent, aid)
+        if agent:
+            agents.append({
+                "id": agent.id,
+                "name": agent.name,
+                "persona": agent.persona,
+                "slug": agent.slug
+            })
+
+    return {
+        "id": session_id,
+        "question": question,
+        "created_at": created_at,
+        "agents": agents,
+        "transcript": transcript,
+        "winner_agent_id": winner_agent_id
+    }
+
+
+class VoteRingRequest(BaseModel):
+    winner_agent_id: str
+
+
+@app.post("/ring/{session_id}/vote")
+def vote_ring(session_id: str, req: VoteRingRequest, session: Session = Depends(get_session)):
+    """Vote for the winner of a Ring debate."""
+    import json
+    import sqlite3
+
+    # Load session
+    conn = sqlite3.connect(str(DB_PATH))
+    cur = conn.cursor()
+    cur.execute("SELECT winner_agent_id, question FROM ring_sessions WHERE id = ?", (session_id,))
+    row = cur.fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    winner_agent_id, question = row
+
+    # Check if already voted
+    if winner_agent_id:
+        conn.close()
+        raise HTTPException(status_code=400, detail="Winner already set")
+
+    # Update winner
+    cur.execute("UPDATE ring_sessions SET winner_agent_id = ? WHERE id = ?", (req.winner_agent_id, session_id))
+    conn.commit()
+    conn.close()
+
+    # Load winner agent
+    winner = session.get(Agent, req.winner_agent_id)
+    if not winner:
+        raise HTTPException(status_code=404, detail="Winner agent not found")
+
+    # Add memory
+    memory_text = f"Won The Ring debate: {question[:60]}..."
+    memory = Memory(agent_id=winner.id, text=memory_text)
+    session.add(memory)
+
+    # Bump stability
+    winner.stability = min(1.0, winner.stability + 0.02)
+    winner.updated_at = datetime.utcnow()
+
+    session.commit()
+
+    return {"ok": True}
+
+
+@app.get("/r/{session_id}", response_class=HTMLResponse)
+def ring_share_page(session_id: str):
+    """Shareable Ring session page with OG tags."""
+    import json
+    import sqlite3
+
+    conn = sqlite3.connect(str(DB_PATH))
+    cur = conn.cursor()
+    cur.execute("SELECT question, transcript FROM ring_sessions WHERE id = ?", (session_id,))
+    row = cur.fetchone()
+    conn.close()
+
+    if not row:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    question, transcript_json = row
+    transcript = json.loads(transcript_json)
+
+    # Get first response for OG description
+    og_description = "Watch AI agents debate live in The Ring"
+    if transcript:
+        og_description = transcript[0]['text'][:150] + "..."
+
+    html = f"""<!doctype html>
+<html lang="en">
+<head>
+<title>The Ring: {question[:50]} — Circus 🎪</title>
+<meta property="og:title" content="The Ring: {question[:50]}">
+<meta property="og:description" content="{og_description}">
+<meta property="og:image" content="https://jackets.whatshubb.co.za/cards/placeholder.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta http-equiv="refresh" content="0;url=/ring?session={session_id}">
+</head>
+<body>
+Redirecting to debate...
+</body>
+</html>"""
+
+    return HTMLResponse(content=html, status_code=200)
